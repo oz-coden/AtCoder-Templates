@@ -1,5 +1,6 @@
 """Run the same offline verification locally and on GitHub Actions."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,42 @@ ROOT = bundle.ROOT
 def run(*args, **kwargs):
     print("+", *args, flush=True)
     return subprocess.run(args, cwd=ROOT, check=True, **kwargs)
+
+
+def with_solution(source, code):
+    start, finish = "/* Solution Area Start */", "/* Solution Area Finish */"
+    if source.count(start) != 1 or source.count(finish) != 1:
+        raise RuntimeError("Solution markers changed")
+    return source.split(start)[0] + code + source.split(finish)[1]
+
+
+def check_examples():
+    guide = (ROOT / "docs/guide.ja.md").read_text(encoding="utf-8")
+    snippets = re.findall(r"^```csharp\n(.*?)^```$", guide, flags=re.MULTILINE | re.DOTALL)
+    if not snippets:
+        raise RuntimeError("No C# examples found")
+    code = ""
+    expected = ""
+    for snippet in snippets:
+        code += "{\n" + snippet + "}\n"
+        # Each output line in the guide ends with a comment giving its expected value.
+        for line in snippet.splitlines():
+            if line.lstrip().startswith("fwr."):
+                if "// " not in line:
+                    raise RuntimeError(f"Missing expected output in {line}")
+                expected += line.rsplit("// ", 1)[1].strip() + "\n"
+
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        source = (ROOT / "Program.cs").read_text(encoding="utf-8")
+        example = out / "Examples.cs"
+        example.write_text(with_solution(source, code), encoding="utf-8")
+        run("dotnet", "build", "Submission.csproj", "-c", "Release", "-warnaserror",
+            f"-p:Submission={example}", "-o", out / "build")
+        result = run("dotnet", out / "build/Submission.dll", input=b"", stdout=subprocess.PIPE)
+        if result.stdout != expected.encode("utf-8"):
+            raise RuntimeError(f"Guide examples returned {result.stdout!r}, expected {expected!r}")
+        print(f"PASS {len(snippets)} examples from docs/guide.ja.md")
 
 
 def check_selection():
@@ -30,7 +67,7 @@ def check_selection():
         raise RuntimeError("The full template must start with the repository URL")
 
     # Compile every single selection in its own namespace, without any project references.
-    # Each program keeps its Main. Only the unwrapped example below is the entry point.
+    # The example gets a namespace too, so its types cannot mask missing dependencies.
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         project = out / "Smoke.csproj"
@@ -41,7 +78,7 @@ def check_selection():
     <LangVersion>13.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <StartupObject>Program</StartupObject>
+    <StartupObject>Example.Program</StartupObject>
   </PropertyGroup>
 </Project>
 """, encoding="utf-8")
@@ -61,9 +98,6 @@ def check_selection():
             raise RuntimeError("Missing source reference")
         if "class Graph" in source or source.count("class SegmentTree<") != 1:
             raise RuntimeError("Module selection or deduplication failed")
-        start, finish = "/* Solution Area Start */", "/* Solution Area Finish */"
-        if source.count(start) != 1 or source.count(finish) != 1:
-            raise RuntimeError("Solution markers changed")
         example = """
         int n = fsc.NextInt(), q = fsc.NextInt();
         var sets = new UnionFind(n);
@@ -77,8 +111,8 @@ def check_selection():
             if (op == 3) fwr.WriteLine(sums.Prod(a, b));
         }
         """
-        source = source.split(start)[0] + example + source.split(finish)[1]
-        program.write_text(source, encoding="utf-8")
+        source = with_solution(source, example)
+        program.write_text("namespace Example;\n" + source, encoding="utf-8")
         run("dotnet", "build", project, "-c", "Release")
         data = b"4 6\n1 2 3 4\n1 1 3\n0 1 3\n1 3 1\n3 1 4\n2 2 -5\n3 0 3\n"
         result = run("dotnet", out / "bin/Release/net9.0/Smoke.dll", input=data, stdout=subprocess.PIPE)
@@ -93,3 +127,4 @@ if __name__ == "__main__":
     run("dotnet", "run", "--project", "tests", "-c", "Release")
     run("dotnet", "run", "--project", "tests", "-c", "Release", "-p:Bundle=true")
     check_selection()
+    check_examples()
