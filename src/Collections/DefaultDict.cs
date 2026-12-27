@@ -7,8 +7,17 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
     private readonly Func<TValue>? _factory;
     private readonly TValue _default = default!;
 
-    public DefaultDict(TValue defaultValue = default!, int capacity = 0, IEqualityComparer<TKey>? comparer = null)
+    // One positional argument sets the default. With two ints the capacity comes first.
+    public DefaultDict(TValue defaultValue = default!) : this(0, defaultValue) { }
+
+    public DefaultDict(IEqualityComparer<TKey>? comparer, TValue defaultValue = default!)
+        : this(0, defaultValue, comparer) { }
+
+    public DefaultDict(int capacity, TValue defaultValue = default!, IEqualityComparer<TKey>? comparer = null)
     {
+        if (defaultValue is null)
+            throw new ArgumentNullException(nameof(defaultValue),
+                "Supply a non-null default value or a factory such as () => new List<int>().");
         _default = defaultValue;
         _map = new(capacity, comparer);
     }
@@ -18,6 +27,14 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
         _factory = defaultFactory ?? throw new ArgumentNullException(nameof(defaultFactory));
         _map = new(capacity, comparer);
     }
+
+    public DefaultDict(int capacity, Func<TValue> factory) : this(factory, capacity) { }
+
+    public DefaultDict(IEqualityComparer<TKey>? keyComparer, Func<TValue> defaultFactory)
+        : this(defaultFactory, 0, keyComparer) { }
+
+    public DefaultDict(int capacity, IEqualityComparer<TKey>? comparer, Func<TValue> factory)
+        : this(factory, capacity, comparer) { }
 
     public int Count => _map.Count;
     public IEnumerable<TKey> Keys => _map.Keys;
@@ -31,6 +48,7 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
             if (_map.TryGetValue(key, out var value)) return value;
             // Never retain an interior reference across user code or insert before the factory succeeds.
             value = _factory is null ? _default : _factory();
+            if (value is null) throw new InvalidOperationException("The default factory returned null.");
             return _map.TryAdd(key, value) ? value : _map[key];
         }
         set => _map[key] = value;

@@ -6,6 +6,7 @@ internal static partial class Checks
 
     public static void Main()
     {
+        Run(nameof(Compatibility), Compatibility);
         Run(nameof(InputOutput), InputOutput);
         Run(nameof(Collections), Collections);
         Run(nameof(Arithmetic), Arithmetic);

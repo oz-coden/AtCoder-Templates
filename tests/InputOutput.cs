@@ -9,7 +9,10 @@ internal static partial class Checks
     private static void InputOutput()
     {
         CultureInfo previous = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+        // Exercise a comma decimal separator even when the runtime has no named cultures.
+        var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+        CultureInfo.CurrentCulture = comma;
         try
         {
             for (int size = 1; size <= 17; size++)

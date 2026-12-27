@@ -18,15 +18,22 @@ public sealed class FenwickTree
         for (int i = 1; i <= Length; i++)
         {
             _bit[i] += values[i - 1];
-            int parent = i + (i & -i);
-            if ((uint)parent <= (uint)Length) _bit[parent] += _bit[i];
+            int step = i & -i;
+            if (step <= Length - i) _bit[i + step] += _bit[i];
         }
     }
 
     public void Add(int index, long delta)
     {
         RangeGuard.Index(index, Length);
-        for (int i = index + 1; (uint)i <= (uint)Length; i += i & -i) _bit[i] += delta;
+        int i = index + 1;
+        while (true)
+        {
+            _bit[i] += delta;
+            int step = i & -i;
+            if (step > Length - i) break;
+            i += step;
+        }
     }
 
     public long PrefixSum(int right)

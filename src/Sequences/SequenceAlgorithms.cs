@@ -1,4 +1,4 @@
-// Requires: CoordinateCompression FenwickTree Deque
+// Requires: CoordinateCompression FenwickTree Deque SequenceOrder
 namespace Competitive;
 
 public static class SequenceAlgorithms
@@ -6,7 +6,7 @@ public static class SequenceAlgorithms
     /// <summary>Indices of one longest increasing (or nondecreasing) subsequence in O(n log n).</summary>
     public static int[] LisIndices<T>(IReadOnlyList<T> values, bool strict = true, IComparer<T>? comparer = null)
     {
-        comparer ??= Comparer<T>.Default;
+        comparer ??= SequenceOrder<T>.Default;
         var tails = new List<T>();
         var last = new int[values.Count];
         var prev = new int[values.Count];
@@ -49,7 +49,7 @@ public static class SequenceAlgorithms
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(width, values.Count);
-        comparer ??= Comparer<T>.Default;
+        comparer ??= SequenceOrder<T>.Default;
         var deque = new Deque<int>(width);
         var result = new T[values.Count - width + 1];
         for (int i = 0; i < values.Count; i++)
@@ -65,7 +65,7 @@ public static class SequenceAlgorithms
     /// <summary>Advances in lexicographic order. At the last permutation restores the first and returns false.</summary>
     public static bool NextPermutation<T>(T[] values, IComparer<T>? comparer = null)
     {
-        comparer ??= Comparer<T>.Default;
+        comparer ??= SequenceOrder<T>.Default;
         int i = values.Length - 2;
         while (i >= 0 && comparer.Compare(values[i], values[i + 1]) >= 0) i--;
         if (i < 0) { Array.Reverse(values); return false; }
