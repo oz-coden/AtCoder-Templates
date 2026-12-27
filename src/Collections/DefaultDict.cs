@@ -13,6 +13,9 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
     public DefaultDict(IEqualityComparer<TKey>? comparer, TValue defaultValue = default!)
         : this(0, defaultValue, comparer) { }
 
+    public DefaultDict(TValue value, IEqualityComparer<TKey>? comparer)
+        : this(0, value, comparer) { }
+
     public DefaultDict(int capacity, TValue defaultValue = default!, IEqualityComparer<TKey>? comparer = null)
     {
         if (defaultValue is null)
@@ -28,13 +31,13 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
         _map = new(capacity, comparer);
     }
 
-    public DefaultDict(int capacity, Func<TValue> factory) : this(factory, capacity) { }
+    public DefaultDict(int initialCapacity, Func<TValue> defaultFactory) : this(defaultFactory, initialCapacity) { }
 
     public DefaultDict(IEqualityComparer<TKey>? keyComparer, Func<TValue> defaultFactory)
         : this(defaultFactory, 0, keyComparer) { }
 
-    public DefaultDict(int capacity, IEqualityComparer<TKey>? comparer, Func<TValue> factory)
-        : this(factory, capacity, comparer) { }
+    public DefaultDict(int initialCapacity, IEqualityComparer<TKey>? comparer, Func<TValue> defaultFactory)
+        : this(defaultFactory, initialCapacity, comparer) { }
 
     public int Count => _map.Count;
     public IEnumerable<TKey> Keys => _map.Keys;

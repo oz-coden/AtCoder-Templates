@@ -11,9 +11,17 @@ internal static partial class Checks
         Equal(-1, new DefaultDict<int, int>(defaultValue: -1, capacity: 100)[0]);
         Equal("none", new DefaultDict<int, string>(2, "none")[0]);
         Equal(3, new DefaultDict<string, int>(StringComparer.OrdinalIgnoreCase, 3)["x"]);
+        var counts = new DefaultDict<string, int>(-1, comparer: StringComparer.OrdinalIgnoreCase);
+        Equal(-1, counts["key"]);
+        counts["KEY"]++;
+        Equal(0, counts["key"]);
+        Equal(-1, new DefaultDict<string, int>(comparer: StringComparer.Ordinal, defaultValue: -1)["x"]);
         Equal(5, new DefaultDict<int, int>(100, () => 5)[0]);
         Equal(6, new DefaultDict<int, int>(() => 6, capacity: 100)[0]);
         Equal(7, new DefaultDict<int, int>(capacity: 10, defaultFactory: () => 7)[0]);
+        Equal(8, new DefaultDict<int, int>(10, defaultFactory: () => 8)[0]);
+        Equal(9, new DefaultDict<int, int>(10, comparer: null, defaultFactory: () => 9)[0]);
+        Equal(10, new DefaultDict<int, int>(capacity: 10, comparer: null, defaultFactory: () => 10)[0]);
         var lists = new DefaultDict<string, List<int>>(2, StringComparer.OrdinalIgnoreCase, () => new());
         lists["one"].Add(7);
         Equal(7, lists["ONE"][0]);
