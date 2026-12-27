@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13.0</LangVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Submission Condition="'$(Submission)' == '' and Exists('Solution.cs')">Solution.cs</Submission>
+    <Submission Condition="'$(Submission)' == ''">Program.cs</Submission>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Submission)" />
+  </ItemGroup>
+</Project>
