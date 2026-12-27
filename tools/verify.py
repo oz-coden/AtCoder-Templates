@@ -51,8 +51,40 @@ def check_examples():
         print(f"PASS {len(snippets)} examples from docs/guide.ja.md")
 
 
+def check_profiles():
+    # Keep compiler outputs separate. MSBuild can otherwise reuse an assembly built
+    # with a different overflow policy or a different set of sources.
+    with tempfile.TemporaryDirectory() as directory:
+        for mode, strict in [("normal", "false"), ("invariant-checked", "true")]:
+            for source, single in [("library", "false"), ("bundle", "true")]:
+                artifacts = Path(directory) / f"{mode}-{source}"
+                run("dotnet", "run", "--project", "tests", "-c", "Release",
+                    "--artifacts-path", artifacts, f"-p:Bundle={single}",
+                    f"-p:CheckForOverflowUnderflow={strict}", f"-p:InvariantGlobalization={strict}",
+                    "--", mode)
+
+
+def check_groups(modules):
+    groups = {
+        "Graph": ["Bfs", "ZeroOneBfs", "Dijkstra", "TopologicalSort", "StronglyConnectedComponents"],
+        "SequenceAlgorithms": ["LisIndices", "Inversions", "SlidingMin", "NextPermutation"],
+    }
+    for group, members in groups.items():
+        full = bundle.render(modules, [group])
+        if full != bundle.render(modules, members):
+            raise RuntimeError(f"{group} does not match the individual selections")
+        for name in members:
+            chosen = bundle.resolve(modules, [name])
+            if set(chosen).intersection(members) != {name}:
+                raise RuntimeError(f"{name} pulled in a sibling algorithm")
+    small = bundle.resolve(modules, ["Bfs", "LisIndices"])
+    if set(small).intersection({"Deque", "FenwickTree", "CoordinateCompression"}):
+        raise RuntimeError("Unexpected dependencies in the BFS/LIS selection")
+
+
 def check_selection():
     modules = bundle.catalog()
+    check_groups(modules)
     minimal = bundle.render(modules, []).decode()
     if "class SegmentTree" in minimal or "class FastScanner" not in minimal:
         raise RuntimeError("Unexpected contents of I/O-only template")
@@ -87,7 +119,8 @@ def check_selection():
             (out / f"Selection{i}.cs").write_text(f"namespace Selection{i};\n" + data, encoding="utf-8")
 
         program = out / "Program.cs"
-        run(sys.executable, "tools/bundle.py", "UnionFind", "SegmentTree", "SegmentTree", "-o", program)
+        run(sys.executable, "tools/bundle.py", "UnionFind", "SegmentTree", "SegmentTree",
+            "Bfs", "LisIndices", "-o", program)
         source = program.read_text(encoding="utf-8")
         duplicate = subprocess.run(
             [sys.executable, "tools/bundle.py", "-o", program], cwd=ROOT, stderr=subprocess.PIPE
@@ -96,10 +129,14 @@ def check_selection():
             raise RuntimeError("Overwrote an existing solution")
         if not source.startswith("// Template: https://github.com/oz-coden/AtCoder-Templates\n"):
             raise RuntimeError("Missing source reference")
-        if "class Graph" in source or source.count("class SegmentTree<") != 1:
+        if " Dijkstra(" in source or " Inversions<" in source or source.count("class SegmentTree<") != 1:
             raise RuntimeError("Module selection or deduplication failed")
         example = """
         int n = fsc.NextInt(), q = fsc.NextInt();
+        var graph = new Graph(n);
+        graph.AddDirected(0, 1);
+        graph.AddDirected(1, 2);
+        fwr.WriteLine(SequenceAlgorithms.LisIndices(graph.Bfs(0)).Length);
         var sets = new UnionFind(n);
         var sums = new SegmentTree<long>(fsc.NextLongArray(n), 0, (x, y) => x + y);
         while (q-- > 0)
@@ -116,7 +153,7 @@ def check_selection():
         run("dotnet", "build", project, "-c", "Release")
         data = b"4 6\n1 2 3 4\n1 1 3\n0 1 3\n1 3 1\n3 1 4\n2 2 -5\n3 0 3\n"
         result = run("dotnet", out / "bin/Release/net9.0/Smoke.dll", input=data, stdout=subprocess.PIPE)
-        if result.stdout != b"No\nYes\n9\n1\n":
+        if result.stdout != b"3\nNo\nYes\n9\n1\n":
             raise RuntimeError(f"Unexpected stdout: {result.stdout!r}")
         print(f"PASS {len(modules)} standalone module builds and the stdin/stdout example")
 
@@ -124,7 +161,6 @@ def check_selection():
 if __name__ == "__main__":
     run(sys.executable, "tools/bundle.py", "--check")
     run("dotnet", "build", "Submission.csproj", "-c", "Release", "-warnaserror", "-p:Submission=Program.cs")
-    run("dotnet", "run", "--project", "tests", "-c", "Release")
-    run("dotnet", "run", "--project", "tests", "-c", "Release", "-p:Bundle=true")
+    check_profiles()
     check_selection()
     check_examples()

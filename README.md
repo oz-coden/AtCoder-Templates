@@ -10,8 +10,8 @@ This repository is public for source verification under [AtCoder's rules on gene
 
 - [src/Competitive.csproj](src/Competitive.csproj) builds the library under the `Competitive` namespace. Source files live under [src](src).
 - [tools/Main.cs](tools/Main.cs) contains the entry point. The generated single file exposes types in the global namespace.
-- [Submission.csproj](Submission.csproj) builds only `Solution.cs` if present, otherwise `Program.cs`. The local solution is ignored by Git.
-- [tools/verify.py](tools/verify.py) checks the generated file, both builds, module selections, a sample submission and the examples in the Japanese guide.
+- [Submission.csproj](Submission.csproj) builds only `Solution.cs` if present, otherwise `Program.cs`. It enables invariant globalization. The local solution is ignored by Git.
+- [tools/verify.py](tools/verify.py) tests both the library and the single file with normal settings and with invariant globalization plus checked arithmetic. It also checks generation, module selections, sample I/O and the Japanese guide examples.
 
 ## Local maintainer workflow
 
@@ -22,7 +22,9 @@ python3 tools/bundle.py UnionFind SegmentTree -o Solution.cs
 dotnet run -c Release
 ```
 
-Omit module names for the full template. Run `python3 tools/bundle.py --list` for names and dependencies. After source changes, regenerate with `python3 tools/bundle.py --write` and verify with `python3 tools/verify.py`.
+Omit module names for the full template. Select individual algorithms such as `Bfs LisIndices` or include the entire groups `Graph SequenceAlgorithms`. Run `python3 tools/bundle.py --list` for names and dependencies. After source changes, regenerate with `python3 tools/bundle.py --write` and verify with `python3 tools/verify.py`.
+
+For `DefaultDict<int, int>`, one positional integer sets the default value. Two specify capacity first, then the default value. Use `capacity: 100, defaultValue: -1` to make the order explicit. Use a factory such as `static () => new List<int>()` for a fresh list per key. String comparisons in sequence algorithms default to `StringComparer.Ordinal`.
 
 ## License and Usage
 
@@ -55,6 +57,8 @@ python3 tools/bundle.py UnionFind SegmentTree -o Solution.cs
 ```
 
 入出力と依存する部品は自動で追加されます。既存の `Solution.cs` は上書きしません。Windowsでは環境に応じて `python3` を `py -3` に読み替えてください。
+
+`Bfs LisIndices` のように個別のアルゴリズムを選べます。`Graph` と `SequenceAlgorithms` でそれぞれの機能をまとめて取り込むこともできます。ローカルの提出用プロジェクトは `InvariantGlobalization` を有効にしています。
 
 ## 保守と検証
 
