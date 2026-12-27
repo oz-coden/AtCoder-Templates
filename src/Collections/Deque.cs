@@ -23,7 +23,7 @@ public sealed class Deque<T> : IReadOnlyList<T>
 
     private int Offset(int index) => (_head + index) & (Capacity - 1);
 
-    private int At(int index) => (uint)index < (uint)Count
+    private int At(int index) => index >= 0 && index < Count
         ? Offset(index) : throw new ArgumentOutOfRangeException(nameof(index));
 
     public T this[int index]

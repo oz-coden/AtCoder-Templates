@@ -76,8 +76,8 @@ public sealed class FastScanner
             var block = _buffer.AsSpan(_pos, _end - _pos);
             for (int i = 0; i < block.Length; i++)
             {
-                uint digit = (uint)(block[i] - '0');
-                if (digit > 9)
+                int digit = block[i] - '0';
+                if (digit is < 0 or > 9)
                 {
                     _pos += i;
                     if (block[i] > ' ') throw BadInteger();

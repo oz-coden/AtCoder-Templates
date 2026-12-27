@@ -1,13 +1,14 @@
+// Requires: SequenceOrder
 namespace Competitive;
 
 /// <summary>Binary searches on lists sorted by the supplied comparer. Returns Count if there is no match.</summary>
 public static class Bounds
 {
     public static int LowerBound<T>(IReadOnlyList<T> sorted, T key, IComparer<T>? comparer = null) =>
-        Search(sorted, key, comparer ?? Comparer<T>.Default, upper: false);
+        Search(sorted, key, comparer ?? SequenceOrder<T>.Default, upper: false);
 
     public static int UpperBound<T>(IReadOnlyList<T> sorted, T key, IComparer<T>? comparer = null) =>
-        Search(sorted, key, comparer ?? Comparer<T>.Default, upper: true);
+        Search(sorted, key, comparer ?? SequenceOrder<T>.Default, upper: true);
 
     private static int Search<T>(IReadOnlyList<T> sorted, T key, IComparer<T> comparer, bool upper)
     {

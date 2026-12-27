@@ -1,4 +1,4 @@
-// Requires: Bounds
+// Requires: Bounds SequenceOrder
 namespace Competitive;
 
 /// <summary>Distinct sorted values and their zero-based ranks under the same comparer.</summary>
@@ -11,7 +11,7 @@ public sealed class CoordinateCompression<T>
 
     public CoordinateCompression(IEnumerable<T> values, IComparer<T>? comparer = null)
     {
-        _comparer = comparer ?? Comparer<T>.Default;
+        _comparer = comparer ?? SequenceOrder<T>.Default;
         var sorted = values.ToArray();
         Array.Sort(sorted, _comparer);
         int size = 0;

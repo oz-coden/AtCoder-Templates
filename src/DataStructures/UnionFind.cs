@@ -18,7 +18,7 @@ public sealed class UnionFind
 
     public int Leader(int x)
     {
-        if ((uint)x >= (uint)Length) throw new ArgumentOutOfRangeException(nameof(x));
+        if (x < 0 || x >= Length) throw new ArgumentOutOfRangeException(nameof(x));
         int root = x;
         while (_parent[root] >= 0) root = _parent[root];
         while (x != root)

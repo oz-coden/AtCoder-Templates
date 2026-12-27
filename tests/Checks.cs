@@ -4,8 +4,25 @@ internal static partial class Checks
 {
     private static int _checks;
 
-    public static void Main()
+    public static void Main(string[] args)
     {
+        if (args.Length != 0)
+        {
+            bool strict = args[0] switch
+            {
+                "normal" => false,
+                "invariant-checked" => true,
+                _ => throw new ArgumentException("Unknown test profile.")
+            };
+            AppContext.TryGetSwitch("System.Globalization.Invariant", out bool invariant);
+            int limit = int.MaxValue;
+            bool overflow = false;
+            try { _ = limit + 1; }
+            catch (OverflowException) { overflow = true; }
+            if (strict != invariant || strict != overflow)
+                throw new InvalidOperationException($"Unexpected profile: invariant={invariant}, checked={overflow}");
+        }
+        Run(nameof(Compatibility), Compatibility);
         Run(nameof(InputOutput), InputOutput);
         Run(nameof(Collections), Collections);
         Run(nameof(Arithmetic), Arithmetic);

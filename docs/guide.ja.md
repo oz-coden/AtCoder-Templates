@@ -11,10 +11,18 @@
 | 部品名と依存関係を表示 | `python3 tools/bundle.py --list` |
 | 入出力だけ | `python3 tools/bundle.py FastScanner -o Solution.cs` |
 | 連結判定と区間集計 | `python3 tools/bundle.py UnionFind SegmentTree -o Solution.cs` |
-| 最短路と座標圧縮 | `python3 tools/bundle.py Graph CoordinateCompression -o Solution.cs` |
+| 重み付き最短路と座標圧縮 | `python3 tools/bundle.py Dijkstra CoordinateCompression -o Solution.cs` |
+| 幅優先探索と最長増加部分列 | `python3 tools/bundle.py Bfs LisIndices -o Solution.cs` |
 | 全部入り | `python3 tools/bundle.py -o Solution.cs` |
 
 `FastScanner`、`FastWriter`、選んだ部品の依存先は自動で入ります。`-o` は新規作成専用です。既存の解答を残す場合は別名を指定します。出力先を省くと標準出力に書き出します。
+
+次のグループはまとめて指定しても、必要な部品だけを指定しても、解答中の呼び出し方は同じです。たとえば `Bfs` だけでも `new Graph(n)` と `graph.Bfs(0)` が使えます。
+
+| グループ名 | 個別に指定できる部品 |
+|---|---|
+| `Graph` | `Bfs`、`ZeroOneBfs`、`Dijkstra`、`TopologicalSort`、`StronglyConnectedComponents` |
+| `SequenceAlgorithms` | `LisIndices`、`Inversions`、`SlidingMin`、`NextPermutation` |
 
 1. `Solution Area Start` と `Solution Area Finish` の間に処理を書きます。入力は `fsc`、出力は `fwr`、経過時間は `runtimeTimer.ElapsedMilliseconds` で参照できます。
 2. .NET 9 SDK で `dotnet run -c Release` を実行します。リポジトリ直下にある `Solution.cs` が優先され、なければ `Program.cs` が実行されます。別名の例は `dotnet run -c Release -p:Submission=ABC.cs` です。
@@ -33,14 +41,14 @@
 | 区間をまとめて更新・集計 | [LazySegmentTree](../src/DataStructures/LazySegmentTree.cs) の `Apply`、`Prod` | 構築 O(n)、操作 O(log n) |
 | 両端の追加・削除 | [Deque](../src/Collections/Deque.cs)、固定長なら [FastRingBuffer](../src/Collections/FastRingBuffer.cs) | 償却 O(1) |
 | キー別のリスト・頻度 | [DefaultDict](../src/Collections/DefaultDict.cs)、[Counter](../src/Collections/Counter.cs) | 追加と照会は平均 O(1) |
-| 辺数・0/1コストでの最短路 | [Graph](../src/Graphs/Graph.cs) の `Bfs`、`ZeroOneBfs` | O(V+E) |
-| 非負コストでの最短路 | `Graph.Dijkstra(start, out var previous)` | O(V+E log(E+1)) |
-| 依存順・強連結成分 | `Graph.TryTopologicalSort`、`StronglyConnectedComponents` | O(V+E) |
+| 辺数・0/1コストでの最短路 | [Graph](../src/Graphs/GraphCore.cs) の [Bfs](../src/Graphs/Bfs.cs)、[ZeroOneBfs](../src/Graphs/ZeroOneBfs.cs) | O(V+E) |
+| 非負コストでの最短路 | [Dijkstra](../src/Graphs/Dijkstra.cs) の `graph.Dijkstra(start, out var previous)` | O(V+E log(E+1)) |
+| 依存順・強連結成分 | [TryTopologicalSort](../src/Graphs/TopologicalSort.cs)、[StronglyConnectedComponents](../src/Graphs/StronglyConnectedComponents.cs) | O(V+E) |
 | 重み付き無向グラフの最小全域森 | [Kruskal](../src/Graphs/Kruskal.cs) の `MinimumSpanningForest` | O(V+E log(E+1)) |
 | 木の共通祖先・辺数・祖先への移動 | [LcaTree](../src/Graphs/LcaTree.cs) の `Lca`、`Distance`、`Ancestor` | 構築 O(n log n)、照会 O(log n) |
 | 二分探索・座標圧縮 | [Bounds](../src/Sequences/Bounds.cs)、[CoordinateCompression](../src/Sequences/CoordinateCompression.cs) | 探索 O(log n)、圧縮 O(n log n) |
-| 最長増加部分列・転倒数 | [SequenceAlgorithms](../src/Sequences/SequenceAlgorithms.cs) の `LisIndices`、`Inversions` | O(n log n) |
-| 窓ごとの最小値・次の順列 | `SequenceAlgorithms.SlidingMin`、`NextPermutation` | O(n) |
+| 最長増加部分列・転倒数 | `SequenceAlgorithms` の [LisIndices](../src/Sequences/LisIndices.cs)、[Inversions](../src/Sequences/Inversions.cs) | O(n log n) |
+| 窓ごとの最小値・次の順列 | `SequenceAlgorithms` の [SlidingMin](../src/Sequences/SlidingMin.cs)、[NextPermutation](../src/Sequences/NextPermutation.cs) | O(n) |
 | 文字列の一致・接頭辞 | [StringAlgorithms](../src/Sequences/StringAlgorithms.cs) の `Kmp`、`Z`、`PrefixFunction` | 入力長に対して線形 |
 
 比較・演算・配列アクセスを定数時間とした目安です。Fenwick木は区間和が `long` に収まる入力を想定します。セグ木の演算や更新は呼び出し側で型と計算範囲を選びます。
@@ -48,6 +56,21 @@
 ## 実装例
 
 以下の各例は独立しています。全部入りの解答欄で実行できます。
+
+### キーごとに初期値を用意する
+
+`DefaultDict` の添字で未登録キーを読むと、そのキーに初期値を登録します。`GetOrDefault` と `TryGetValue` は登録しません。リストなどをキーごとに作るときは、毎回新しいインスタンスを返す関数を渡します。
+
+```csharp
+var costs = new DefaultDict<int, int>(capacity: 100, defaultValue: -1);
+fwr.WriteLine(costs[3]); // -1
+var lists = new DefaultDict<int, List<int>>(static () => new());
+lists[0].Add(7);
+fwr.WriteLine(lists[0][0]);   // 7
+fwr.WriteLine(lists[1].Count); // 0
+```
+
+固定の初期値が `null` になる場合は構築時に `ArgumentNullException` が発生します。これには `List<int>` などで初期値を省略した場合も含みます。関数が `null` を返すと `InvalidOperationException` が発生し、その値は登録されません。
 
 ### 連結判定
 
@@ -122,6 +145,18 @@ fwr.WriteLine(SequenceAlgorithms.Inversions(a)); // 3
 
 `NextPermutation` は配列を直接更新し、最後の順列では先頭の順列に戻して `false` を返します。文字列の位置は UTF-16 のコード単位で数えます。`Kmp` は重なりを含めて一致箇所を返し、空パターンは長さ n の文字列で n+1 箇所に一致します。
 
+### 文字列の比較順をそろえる
+
+`Bounds`、`CoordinateCompression`、`SequenceAlgorithms` で要素型が `string` のとき、既定の比較方法は `StringComparer.Ordinal` です。二分探索の前に配列を並べ替えるときも同じ比較方法を使います。別の順序を使うときは、ソートと探索の両方に同じ比較器を渡してください。
+
+```csharp
+string[] words = ["a", "Z", "A"];
+fwr.WriteLine(SequenceAlgorithms.Inversions(words)); // 3
+fwr.WriteLine(SequenceAlgorithms.LisIndices(words).Length); // 1
+Array.Sort(words, StringComparer.Ordinal);
+fwr.WriteLine(Bounds.LowerBound(words, "a")); // 2
+```
+
 ## 整数計算
 
 - [MathUtil](../src/Math/MathUtil.cs) は最大公約数、最小公倍数、整数平方根、剰余演算、約数列挙、`FloorSum`、`Crt` などを提供します。`FloorSum(n,m,a,b)` は n,a,b が非負、m が正の場合に、0 ≤ i < n で ⌊(ai+b)/m⌋ を合計します。`Crt` は矛盾する合同条件で `false`、途中の法が `long` に収まらない場合は例外が発生します。
@@ -135,7 +170,8 @@ fwr.WriteLine(SequenceAlgorithms.Inversions(a)); // 3
 | [FastScanner](../src/IO/FastScanner.cs) | 入力終了は `EndOfStreamException`。終了を許すループでは `TryNextInt(out int x)` などを使います。不正な整数は `FormatException`、範囲外は `OverflowException` です。 |
 | 行と文字 | `NextLine()` は現在行の残りを読み、空行も残します。`NextInt()` 直後に改行があれば空文字列です。補助平面の文字は `NextRune()` で読みます。 |
 | [FastWriter](../src/IO/FastWriter.cs) | UTF-8、改行は LF、数値はカルチャ非依存です。`Write(byte)` は生バイトを出します。数として出すときは `int` に変換します。`Dispose` は出力を確定し、渡したストリームは開いたままにします。 |
-| DefaultDict | 添字で未登録キーを読むと初期値を登録します。`GetOrDefault` や `TryGetValue` は登録しません。`new DefaultDict<int,int>(-1)` の引数は初期値です。容量には `capacity:` を使います。 |
+| DefaultDict | `DefaultDict<int, int>` の `(100)` は初期値100、`(capacity: 100)` は容量100・初期値0、`(100, -1)` は容量100・初期値−1です。[ライブラリ化直後の版](https://github.com/oz-coden/AtCoder-Templates/pull/1) で初期値・容量の順に渡していた場合は `(capacity: 100, defaultValue: -1)` のように名前を明記してください。 |
+| 文字列の順序 | 数列処理で実行環境の比較規則を使うには `StringComparer.CurrentCulture` を明示します。提出用の `Submission.csproj` は `InvariantGlobalization` が有効です。 |
 | Counter | 未登録キーを読んでも追加せず0を返します。明示的な0と負の個数を保持し、最小・最大にも含めます。空ならどちらも0です。 |
 | 辞書の型 | 両クラスとも `IReadOnlyDictionary` を実装します。`Dictionary` へのキャストや内部参照の取得には対応しません。 |
 | 計算範囲 | `Gcd`、`Lcm` などで表現できない結果は例外です。`PrimeSieve.IsPrime` の上限超過も例外になります。 |
@@ -146,4 +182,4 @@ fwr.WriteLine(SequenceAlgorithms.Inversions(a)); // 3
 
 新しい部品は `src/<分類>/<部品名>.cs` に置きます。先頭に必要なら `// Requires: UnionFind RangeGuard` のように直接の依存先を書き、次に `namespace Competitive;` を置きます。共通の名前空間は [GlobalUsings.cs](../src/GlobalUsings.cs) に追加します。生成ツールはファイル名の重複、未知の依存先、循環を検出します。
 
-変更後は `python3 tools/bundle.py --write`、続いて `python3 tools/verify.py` を実行します。検証では生成物の一致、単一ファイルのビルド、ライブラリ版と単一ファイル版への同一テスト、各部品を単独で指定した場合のコンパイル、標準入出力例とこのページの実装例の実行結果を確認します。
+変更後は `python3 tools/bundle.py --write`、続いて `python3 tools/verify.py` を実行します。ライブラリ版と単一ファイル版の両方で、通常設定と `InvariantGlobalization`・整数オーバーフロー検査を有効にした設定のテストを実行します。さらに、生成物の一致、グループと個別指定の対応、各部品の単独コンパイル、標準入出力例とこのページの実装例の出力を確認します。

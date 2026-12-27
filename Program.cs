@@ -110,8 +110,8 @@ public sealed class FastScanner
             var block = _buffer.AsSpan(_pos, _end - _pos);
             for (int i = 0; i < block.Length; i++)
             {
-                uint digit = (uint)(block[i] - '0');
-                if (digit > 9)
+                int digit = block[i] - '0';
+                if (digit is < 0 or > 9)
                 {
                     _pos += i;
                     if (block[i] > ' ') throw BadInteger();
@@ -427,8 +427,20 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
     private readonly Func<TValue>? _factory;
     private readonly TValue _default = default!;
 
-    public DefaultDict(TValue defaultValue = default!, int capacity = 0, IEqualityComparer<TKey>? comparer = null)
+    // One positional argument sets the default. With two ints the capacity comes first.
+    public DefaultDict(TValue defaultValue = default!) : this(0, defaultValue) { }
+
+    public DefaultDict(IEqualityComparer<TKey>? comparer, TValue defaultValue = default!)
+        : this(0, defaultValue, comparer) { }
+
+    public DefaultDict(TValue value, IEqualityComparer<TKey>? comparer)
+        : this(0, value, comparer) { }
+
+    public DefaultDict(int capacity, TValue defaultValue = default!, IEqualityComparer<TKey>? comparer = null)
     {
+        if (defaultValue is null)
+            throw new ArgumentNullException(nameof(defaultValue),
+                "Supply a non-null default value or a factory such as () => new List<int>().");
         _default = defaultValue;
         _map = new(capacity, comparer);
     }
@@ -438,6 +450,14 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
         _factory = defaultFactory ?? throw new ArgumentNullException(nameof(defaultFactory));
         _map = new(capacity, comparer);
     }
+
+    public DefaultDict(int initialCapacity, Func<TValue> defaultFactory) : this(defaultFactory, initialCapacity) { }
+
+    public DefaultDict(IEqualityComparer<TKey>? keyComparer, Func<TValue> defaultFactory)
+        : this(defaultFactory, 0, keyComparer) { }
+
+    public DefaultDict(int initialCapacity, IEqualityComparer<TKey>? comparer, Func<TValue> defaultFactory)
+        : this(defaultFactory, initialCapacity, comparer) { }
 
     public int Count => _map.Count;
     public IEnumerable<TKey> Keys => _map.Keys;
@@ -451,6 +471,7 @@ public sealed class DefaultDict<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
             if (_map.TryGetValue(key, out var value)) return value;
             // Never retain an interior reference across user code or insert before the factory succeeds.
             value = _factory is null ? _default : _factory();
+            if (value is null) throw new InvalidOperationException("The default factory returned null.");
             return _map.TryAdd(key, value) ? value : _map[key];
         }
         set => _map[key] = value;
@@ -560,7 +581,7 @@ public sealed class Deque<T> : IReadOnlyList<T>
 
     private int Offset(int index) => (_head + index) & (Capacity - 1);
 
-    private int At(int index) => (uint)index < (uint)Count
+    private int At(int index) => index >= 0 && index < Count
         ? Offset(index) : throw new ArgumentOutOfRangeException(nameof(index));
 
     public T this[int index]
@@ -749,12 +770,12 @@ internal static class RangeGuard
 {
     public static void Index(int index, int length)
     {
-        if ((uint)index >= (uint)length) throw new ArgumentOutOfRangeException(nameof(index));
+        if (index < 0 || index >= length) throw new ArgumentOutOfRangeException(nameof(index));
     }
 
     public static void Check(int left, int right, int length)
     {
-        if ((uint)left > (uint)length) throw new ArgumentOutOfRangeException(nameof(left));
+        if (left < 0 || left > length) throw new ArgumentOutOfRangeException(nameof(left));
         if (right < left || right > length) throw new ArgumentOutOfRangeException(nameof(right));
     }
 }
@@ -778,15 +799,22 @@ public sealed class FenwickTree
         for (int i = 1; i <= Length; i++)
         {
             _bit[i] += values[i - 1];
-            int parent = i + (i & -i);
-            if ((uint)parent <= (uint)Length) _bit[parent] += _bit[i];
+            int step = i & -i;
+            if (step <= Length - i) _bit[i + step] += _bit[i];
         }
     }
 
     public void Add(int index, long delta)
     {
         RangeGuard.Index(index, Length);
-        for (int i = index + 1; (uint)i <= (uint)Length; i += i & -i) _bit[i] += delta;
+        int i = index + 1;
+        while (true)
+        {
+            _bit[i] += delta;
+            int step = i & -i;
+            if (step > Length - i) break;
+            i += step;
+        }
     }
 
     public long PrefixSum(int right)
@@ -1132,7 +1160,7 @@ public sealed class UnionFind
 
     public int Leader(int x)
     {
-        if ((uint)x >= (uint)Length) throw new ArgumentOutOfRangeException(nameof(x));
+        if (x < 0 || x >= Length) throw new ArgumentOutOfRangeException(nameof(x));
         int root = x;
         while (_parent[root] >= 0) root = _parent[root];
         while (x != root)
@@ -1182,9 +1210,9 @@ public sealed class UnionFind
 }
 #endregion
 
-#region Graph
+#region GraphCore
 /// <summary>Zero-based adjacency lists. All distance arrays use -1 for unreachable vertices.</summary>
-public sealed class Graph
+public sealed partial class Graph
 {
     private readonly List<(int To, long Cost)>[] _adj;
     private bool _hasNegative, _hasNonBinary;
@@ -1211,7 +1239,12 @@ public sealed class Graph
         AddDirected(u, v, cost);
         AddDirected(v, u, cost);
     }
+}
+#endregion
 
+#region Bfs
+public sealed partial class Graph
+{
     /// <summary>Minimum number of edges, ignoring costs. Pass several starting vertices for multi-source BFS.</summary>
     public int[] Bfs(params ReadOnlySpan<int> sources)
     {
@@ -1236,32 +1269,12 @@ public sealed class Graph
         }
         return dist;
     }
+}
+#endregion
 
-    public int[] ZeroOneBfs(int start)
-    {
-        RangeGuard.Index(start, VertexCount);
-        if (_hasNonBinary) throw new InvalidOperationException("Costs must be zero or one.");
-        var dist = new int[VertexCount];
-        Array.Fill(dist, -1);
-        var queue = new Deque<(int Vertex, int Distance)>();
-        dist[start] = 0;
-        queue.PushBack((start, 0));
-        while (queue.TryPopFront(out var item))
-        {
-            var (v, d) = item;
-            if (d != dist[v]) continue;
-            foreach (var (to, cost) in _adj[v])
-            {
-                int next = d + (int)cost;
-                if (dist[to] >= 0 && next >= dist[to]) continue;
-                dist[to] = next;
-                if (cost == 0) queue.PushFront((to, next));
-                else queue.PushBack((to, next));
-            }
-        }
-        return dist;
-    }
-
+#region Dijkstra
+public sealed partial class Graph
+{
     public long[] Dijkstra(int start) => Dijkstra(start, out _);
 
     /// <summary>Predecessors are -1 for the source and unreachable vertices.</summary>
@@ -1291,7 +1304,42 @@ public sealed class Graph
         }
         return Array.ConvertAll(dist, static d => d == Int128.MaxValue ? -1L : checked((long)d));
     }
+}
+#endregion
 
+#region ZeroOneBfs
+public sealed partial class Graph
+{
+    public int[] ZeroOneBfs(int start)
+    {
+        RangeGuard.Index(start, VertexCount);
+        if (_hasNonBinary) throw new InvalidOperationException("Costs must be zero or one.");
+        var dist = new int[VertexCount];
+        Array.Fill(dist, -1);
+        var queue = new Deque<(int Vertex, int Distance)>();
+        dist[start] = 0;
+        queue.PushBack((start, 0));
+        while (queue.TryPopFront(out var item))
+        {
+            var (v, d) = item;
+            if (d != dist[v]) continue;
+            foreach (var (to, cost) in _adj[v])
+            {
+                int next = d + (int)cost;
+                if (dist[to] >= 0 && next >= dist[to]) continue;
+                dist[to] = next;
+                if (cost == 0) queue.PushFront((to, next));
+                else queue.PushBack((to, next));
+            }
+        }
+        return dist;
+    }
+}
+#endregion
+
+#region TopologicalSort
+public sealed partial class Graph
+{
     /// <summary>Returns false and an empty array if there is a directed cycle.</summary>
     public bool TryTopologicalSort(out int[] order)
     {
@@ -1310,7 +1358,12 @@ public sealed class Graph
         order = [];
         return false;
     }
+}
+#endregion
 
+#region StronglyConnectedComponents
+public sealed partial class Graph
+{
     /// <summary>Component IDs are consecutive from zero, in topological order of the condensation DAG.</summary>
     public int[] StronglyConnectedComponents()
     {
@@ -1912,15 +1965,25 @@ public sealed class PrimeSieve
 }
 #endregion
 
+#region SequenceOrder
+/// <summary>Keep string order independent of the machine's locale and ICU availability.</summary>
+internal static class SequenceOrder<T>
+{
+    internal static readonly IComparer<T> Default = typeof(T) == typeof(string)
+        ? (IComparer<T>)(object)StringComparer.Ordinal
+        : Comparer<T>.Default;
+}
+#endregion
+
 #region Bounds
 /// <summary>Binary searches on lists sorted by the supplied comparer. Returns Count if there is no match.</summary>
 public static class Bounds
 {
     public static int LowerBound<T>(IReadOnlyList<T> sorted, T key, IComparer<T>? comparer = null) =>
-        Search(sorted, key, comparer ?? Comparer<T>.Default, upper: false);
+        Search(sorted, key, comparer ?? SequenceOrder<T>.Default, upper: false);
 
     public static int UpperBound<T>(IReadOnlyList<T> sorted, T key, IComparer<T>? comparer = null) =>
-        Search(sorted, key, comparer ?? Comparer<T>.Default, upper: true);
+        Search(sorted, key, comparer ?? SequenceOrder<T>.Default, upper: true);
 
     private static int Search<T>(IReadOnlyList<T> sorted, T key, IComparer<T> comparer, bool upper)
     {
@@ -1948,7 +2011,7 @@ public sealed class CoordinateCompression<T>
 
     public CoordinateCompression(IEnumerable<T> values, IComparer<T>? comparer = null)
     {
-        _comparer = comparer ?? Comparer<T>.Default;
+        _comparer = comparer ?? SequenceOrder<T>.Default;
         var sorted = values.ToArray();
         Array.Sort(sorted, _comparer);
         int size = 0;
@@ -1975,13 +2038,32 @@ public sealed class CoordinateCompression<T>
 }
 #endregion
 
-#region SequenceAlgorithms
-public static class SequenceAlgorithms
+#region Inversions
+public static partial class SequenceAlgorithms
+{
+    public static long Inversions<T>(IReadOnlyList<T> values, IComparer<T>? comparer = null)
+    {
+        var ranks = new CoordinateCompression<T>(values, comparer);
+        var counts = new FenwickTree(ranks.Count);
+        long result = 0;
+        for (int i = 0; i < values.Count; i++)
+        {
+            int r = ranks.Rank(values[i]);
+            result += i - counts.PrefixSum(r + 1);
+            counts.Add(r, 1);
+        }
+        return result;
+    }
+}
+#endregion
+
+#region LisIndices
+public static partial class SequenceAlgorithms
 {
     /// <summary>Indices of one longest increasing (or nondecreasing) subsequence in O(n log n).</summary>
     public static int[] LisIndices<T>(IReadOnlyList<T> values, bool strict = true, IComparer<T>? comparer = null)
     {
-        comparer ??= Comparer<T>.Default;
+        comparer ??= SequenceOrder<T>.Default;
         var tails = new List<T>();
         var last = new int[values.Count];
         var prev = new int[values.Count];
@@ -2004,27 +2086,37 @@ public static class SequenceAlgorithms
         }
         return result;
     }
+}
+#endregion
 
-    public static long Inversions<T>(IReadOnlyList<T> values, IComparer<T>? comparer = null)
+#region NextPermutation
+public static partial class SequenceAlgorithms
+{
+    /// <summary>Advances in lexicographic order. At the last permutation restores the first and returns false.</summary>
+    public static bool NextPermutation<T>(T[] values, IComparer<T>? comparer = null)
     {
-        var ranks = new CoordinateCompression<T>(values, comparer);
-        var counts = new FenwickTree(ranks.Count);
-        long result = 0;
-        for (int i = 0; i < values.Count; i++)
-        {
-            int r = ranks.Rank(values[i]);
-            result += i - counts.PrefixSum(r + 1);
-            counts.Add(r, 1);
-        }
-        return result;
+        comparer ??= SequenceOrder<T>.Default;
+        int i = values.Length - 2;
+        while (i >= 0 && comparer.Compare(values[i], values[i + 1]) >= 0) i--;
+        if (i < 0) { Array.Reverse(values); return false; }
+        int j = values.Length - 1;
+        while (comparer.Compare(values[i], values[j]) >= 0) j--;
+        (values[i], values[j]) = (values[j], values[i]);
+        Array.Reverse(values, i + 1, values.Length - i - 1);
+        return true;
     }
+}
+#endregion
 
+#region SlidingMin
+public static partial class SequenceAlgorithms
+{
     /// <summary>Minimum in every window of the given width in linear time.</summary>
     public static T[] SlidingMin<T>(IReadOnlyList<T> values, int width, IComparer<T>? comparer = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(width, values.Count);
-        comparer ??= Comparer<T>.Default;
+        comparer ??= SequenceOrder<T>.Default;
         var deque = new Deque<int>(width);
         var result = new T[values.Count - width + 1];
         for (int i = 0; i < values.Count; i++)
@@ -2035,20 +2127,6 @@ public static class SequenceAlgorithms
             if (i >= width - 1) result[i - width + 1] = values[deque.Front];
         }
         return result;
-    }
-
-    /// <summary>Advances in lexicographic order. At the last permutation restores the first and returns false.</summary>
-    public static bool NextPermutation<T>(T[] values, IComparer<T>? comparer = null)
-    {
-        comparer ??= Comparer<T>.Default;
-        int i = values.Length - 2;
-        while (i >= 0 && comparer.Compare(values[i], values[i + 1]) >= 0) i--;
-        if (i < 0) { Array.Reverse(values); return false; }
-        int j = values.Length - 1;
-        while (comparer.Compare(values[i], values[j]) >= 0) j--;
-        (values[i], values[j]) = (values[j], values[i]);
-        Array.Reverse(values, i + 1, values.Length - i - 1);
-        return true;
     }
 }
 #endregion
