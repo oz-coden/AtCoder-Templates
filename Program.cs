@@ -1207,9 +1207,9 @@ public sealed class UnionFind
 }
 #endregion
 
-#region Graph
+#region GraphCore
 /// <summary>Zero-based adjacency lists. All distance arrays use -1 for unreachable vertices.</summary>
-public sealed class Graph
+public sealed partial class Graph
 {
     private readonly List<(int To, long Cost)>[] _adj;
     private bool _hasNegative, _hasNonBinary;
@@ -1236,7 +1236,12 @@ public sealed class Graph
         AddDirected(u, v, cost);
         AddDirected(v, u, cost);
     }
+}
+#endregion
 
+#region Bfs
+public sealed partial class Graph
+{
     /// <summary>Minimum number of edges, ignoring costs. Pass several starting vertices for multi-source BFS.</summary>
     public int[] Bfs(params ReadOnlySpan<int> sources)
     {
@@ -1261,32 +1266,12 @@ public sealed class Graph
         }
         return dist;
     }
+}
+#endregion
 
-    public int[] ZeroOneBfs(int start)
-    {
-        RangeGuard.Index(start, VertexCount);
-        if (_hasNonBinary) throw new InvalidOperationException("Costs must be zero or one.");
-        var dist = new int[VertexCount];
-        Array.Fill(dist, -1);
-        var queue = new Deque<(int Vertex, int Distance)>();
-        dist[start] = 0;
-        queue.PushBack((start, 0));
-        while (queue.TryPopFront(out var item))
-        {
-            var (v, d) = item;
-            if (d != dist[v]) continue;
-            foreach (var (to, cost) in _adj[v])
-            {
-                int next = d + (int)cost;
-                if (dist[to] >= 0 && next >= dist[to]) continue;
-                dist[to] = next;
-                if (cost == 0) queue.PushFront((to, next));
-                else queue.PushBack((to, next));
-            }
-        }
-        return dist;
-    }
-
+#region Dijkstra
+public sealed partial class Graph
+{
     public long[] Dijkstra(int start) => Dijkstra(start, out _);
 
     /// <summary>Predecessors are -1 for the source and unreachable vertices.</summary>
@@ -1316,7 +1301,42 @@ public sealed class Graph
         }
         return Array.ConvertAll(dist, static d => d == Int128.MaxValue ? -1L : checked((long)d));
     }
+}
+#endregion
 
+#region ZeroOneBfs
+public sealed partial class Graph
+{
+    public int[] ZeroOneBfs(int start)
+    {
+        RangeGuard.Index(start, VertexCount);
+        if (_hasNonBinary) throw new InvalidOperationException("Costs must be zero or one.");
+        var dist = new int[VertexCount];
+        Array.Fill(dist, -1);
+        var queue = new Deque<(int Vertex, int Distance)>();
+        dist[start] = 0;
+        queue.PushBack((start, 0));
+        while (queue.TryPopFront(out var item))
+        {
+            var (v, d) = item;
+            if (d != dist[v]) continue;
+            foreach (var (to, cost) in _adj[v])
+            {
+                int next = d + (int)cost;
+                if (dist[to] >= 0 && next >= dist[to]) continue;
+                dist[to] = next;
+                if (cost == 0) queue.PushFront((to, next));
+                else queue.PushBack((to, next));
+            }
+        }
+        return dist;
+    }
+}
+#endregion
+
+#region TopologicalSort
+public sealed partial class Graph
+{
     /// <summary>Returns false and an empty array if there is a directed cycle.</summary>
     public bool TryTopologicalSort(out int[] order)
     {
@@ -1335,7 +1355,12 @@ public sealed class Graph
         order = [];
         return false;
     }
+}
+#endregion
 
+#region StronglyConnectedComponents
+public sealed partial class Graph
+{
     /// <summary>Component IDs are consecutive from zero, in topological order of the condensation DAG.</summary>
     public int[] StronglyConnectedComponents()
     {
@@ -2010,8 +2035,27 @@ public sealed class CoordinateCompression<T>
 }
 #endregion
 
-#region SequenceAlgorithms
-public static class SequenceAlgorithms
+#region Inversions
+public static partial class SequenceAlgorithms
+{
+    public static long Inversions<T>(IReadOnlyList<T> values, IComparer<T>? comparer = null)
+    {
+        var ranks = new CoordinateCompression<T>(values, comparer);
+        var counts = new FenwickTree(ranks.Count);
+        long result = 0;
+        for (int i = 0; i < values.Count; i++)
+        {
+            int r = ranks.Rank(values[i]);
+            result += i - counts.PrefixSum(r + 1);
+            counts.Add(r, 1);
+        }
+        return result;
+    }
+}
+#endregion
+
+#region LisIndices
+public static partial class SequenceAlgorithms
 {
     /// <summary>Indices of one longest increasing (or nondecreasing) subsequence in O(n log n).</summary>
     public static int[] LisIndices<T>(IReadOnlyList<T> values, bool strict = true, IComparer<T>? comparer = null)
@@ -2039,21 +2083,31 @@ public static class SequenceAlgorithms
         }
         return result;
     }
+}
+#endregion
 
-    public static long Inversions<T>(IReadOnlyList<T> values, IComparer<T>? comparer = null)
+#region NextPermutation
+public static partial class SequenceAlgorithms
+{
+    /// <summary>Advances in lexicographic order. At the last permutation restores the first and returns false.</summary>
+    public static bool NextPermutation<T>(T[] values, IComparer<T>? comparer = null)
     {
-        var ranks = new CoordinateCompression<T>(values, comparer);
-        var counts = new FenwickTree(ranks.Count);
-        long result = 0;
-        for (int i = 0; i < values.Count; i++)
-        {
-            int r = ranks.Rank(values[i]);
-            result += i - counts.PrefixSum(r + 1);
-            counts.Add(r, 1);
-        }
-        return result;
+        comparer ??= SequenceOrder<T>.Default;
+        int i = values.Length - 2;
+        while (i >= 0 && comparer.Compare(values[i], values[i + 1]) >= 0) i--;
+        if (i < 0) { Array.Reverse(values); return false; }
+        int j = values.Length - 1;
+        while (comparer.Compare(values[i], values[j]) >= 0) j--;
+        (values[i], values[j]) = (values[j], values[i]);
+        Array.Reverse(values, i + 1, values.Length - i - 1);
+        return true;
     }
+}
+#endregion
 
+#region SlidingMin
+public static partial class SequenceAlgorithms
+{
     /// <summary>Minimum in every window of the given width in linear time.</summary>
     public static T[] SlidingMin<T>(IReadOnlyList<T> values, int width, IComparer<T>? comparer = null)
     {
@@ -2070,20 +2124,6 @@ public static class SequenceAlgorithms
             if (i >= width - 1) result[i - width + 1] = values[deque.Front];
         }
         return result;
-    }
-
-    /// <summary>Advances in lexicographic order. At the last permutation restores the first and returns false.</summary>
-    public static bool NextPermutation<T>(T[] values, IComparer<T>? comparer = null)
-    {
-        comparer ??= SequenceOrder<T>.Default;
-        int i = values.Length - 2;
-        while (i >= 0 && comparer.Compare(values[i], values[i + 1]) >= 0) i--;
-        if (i < 0) { Array.Reverse(values); return false; }
-        int j = values.Length - 1;
-        while (comparer.Compare(values[i], values[j]) >= 0) j--;
-        (values[i], values[j]) = (values[j], values[i]);
-        Array.Reverse(values, i + 1, values.Length - i - 1);
-        return true;
     }
 }
 #endregion
